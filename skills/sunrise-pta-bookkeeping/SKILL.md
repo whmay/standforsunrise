@@ -73,6 +73,13 @@ When Stripe CSVs are supplied:
 ### 6. Other processor and deposit checks
 For Givebacks, Benevity, Blackbaud and other sources, distinguish transaction-level evidence from bank deposits. Match amount/date/reference, note platform fees and timing, and do not claim a complete match when screenshots omit amounts or key details.
 
+### 6a. Givebacks membership dues remittance
+- Supporting documentation location (user-confirmed): Givebacks Admin > Memberships > Remit Dues > Transaction History. Select the applicable Membership Year and filter by payment date or search Reference Number.
+- Capture Date Paid, Recipient, Members, Payment Method, Amount, Fees, Status, Date Received and Reference. Group rows sharing the same payment reference; compare the sum of Amount plus Fees to the bank ACH withdrawal. Allow for posting-date differences and differing recipient receipt dates.
+- For verified state PTA and council dues remittances, use MoneyMinder category `Membership Service Fees` (Membership). Preserve recipient-level amounts and ACH fees in the supporting breakdown; avoid counting the combined bank withdrawal again. Confirm separate fee classification if required by existing accounting practice.
+- Distinguish remittance fees from Givebacks sales/payout reported fees. Do not assume every Givebacks withdrawal is a dues remittance; verify against Transaction History.
+- Save the supporting report or screenshot with the monthly bookkeeping records outside GitHub. Never commit actual amounts, payment references, membership counts or screenshots to this public repository.
+
 ### 7. Reconcile each account
 Reconcile bank statement closing balance to MoneyMinder book balance using identified outstanding checks, deposits in transit, timing differences and justified adjustments. List all exceptions. Check transfers across accounts and consolidate without double counting.
 
