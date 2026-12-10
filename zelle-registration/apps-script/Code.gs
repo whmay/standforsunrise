@@ -78,14 +78,19 @@ function registerContribution(data) {
     const sheet = SpreadsheetApp.openById(sheetId).getSheetByName('Registrations');
     if (!sheet || sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0].join('|') !== HEADERS.join('|')) throw new Error('Ledger configuration error.');
     const existing = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).createTextFinder(reference).matchEntireCell(true).findNext() : null;
+    let registrationEmailSent = false;
     if (!existing) {
       const now = new Date().toISOString();
-      sheet.appendRow([reference, now, cell_(fields.name), cell_(fields.email), '', '', data.method === 'zeffy' ? 'Zeffy' : 'Zelle', 'Pending — not verified received', true, now, data.termsHash, ACCEPTANCE, '', '', '', '', '', cell_(fields.phone)]);
+      sheet.appendRow([reference, now, cell_(fields.name), cell_(fields.email), '', '', data.method === 'zeffy' ? 'Zeffy' : 'Zelle', 'Pending — not verified received', true, now, data.termsHash, ACCEPTANCE, '', '', '', '', '', cell_(fields.phone), '', '', '', '', '', false]);
       SpreadsheetApp.flush();
+      // Email failure must not undo a saved registration or reveal internal errors.
+      try { registrationEmailSent = sendRegistrationEmail_(sheet, sheet.getLastRow(), reference, fields.email, data.method === 'zeffy' ? 'Zeffy' : 'Zelle'); }
+      catch (emailError) { /* The registration remains saved; inspect notification status privately. */ }
     }
-    return { reference, saved: true, method: data.method };
+    return { reference, saved: true, method: data.method, registrationEmailSent };
   } catch (error) {
     // Never return sheet identifiers, donor rows, or internal errors publicly.
     throw new Error('We could not confirm your registration. Please retry on this page, or contact contact@standforsunrise.org.');
   } finally { lock.releaseLock(); }
 }
+

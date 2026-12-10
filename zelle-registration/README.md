@@ -1,6 +1,6 @@
 # Zelle registration pilot — not connected to production
 
-This branch contains a Google Apps Script app that saves registrations in a private organization-owned Google Sheet. After a confirmed sheet write, it displays a server-issued reference and the existing Zelle QR code/tag. It does not collect money, verify a bank transfer, promise a return, or email anyone automatically.
+This branch contains a Google Apps Script app that saves registrations in a private organization-owned Google Sheet. After a confirmed sheet write, it displays a server-issued reference and the existing Zelle QR code/tag. It does not collect money, verify a bank transfer, promise a return, or confirm receipt of money. The draft notification feature below adds registration emails and Treasurer-approved receipts when activated.
 
 ## Deploy with the organization's Google Workspace account
 
@@ -45,8 +45,30 @@ The same deployed app now supports `?method=zelle` (default) and `?method=zeffy`
 
 ## Phone collection update
 
-Both channels now require a phone number instead of a sender/checkout name. To preserve historical records, the existing `Bank sender name` column is retained; new registrations leave it blank. Append `Phone number` in cell R1 of an existing ledger before activating the new deployment. All new rows have 18 columns and store the phone as text in column R. Earlier rows remain untouched. Use registration name/email/reference for payment matching; record the actual amount from payment records. The form explains that contact data is collected for contribution records and any future refund or return permitted by the terms; collection does not guarantee a refund.
+Both channels now require a phone number instead of a sender/checkout name. To preserve historical records, the existing `Bank sender name` column is retained; new registrations leave it blank. Append `Phone number` in cell R1 of an existing ledger before activating the new deployment. The original registration schema has 18 columns and stores the phone as text in column R; the notification update appends tracking columns S:X. Earlier rows remain untouched. Use registration name/email/reference for payment matching; record the actual amount from payment records. The form explains that contact data is collected for contribution records and any future refund or return permitted by the terms; collection does not guarantee a refund.
 
 ## Draft update — December 10, 2026
 
 Registration no longer asks for an expected amount for either Zelle or Zeffy. The server does not require or store an amount supplied by the registration form. Keep the existing 18-column ledger schema and historical values unchanged; new registrations leave Expected amount USD (column E) blank. Record the actual contribution amount only after matching payment records, using Actual received USD (column N). Name, email, phone, terms acceptance, reference, and pending-payment status are preserved. This source change requires a later Apps Script deployment; it does not update the deployed app or production website.
+
+
+## Draft email notifications (not deployed)
+
+Copy `Notifications.gs` into the Apps Script project together with Code.gs, Index.html, Terms.html and the updated manifest. Nothing is activated by this Git commit, and no emails have been sent as part of development.
+
+### Activation after approval
+
+1. Sign in as contact@standforsunrise.org. Update all source files and authorize the new mail, trigger-management, and effective-user scopes.
+2. Temporarily add `function initializeNotifications() { setupNotifications_(); }`, run it once as the organization account, then REMOVE the public wrapper before deployment. Never create a new ledger. Setup appends columns S:X to the existing sheet and refuses to overwrite unrelated headers; original A:R values are preserved. It installs an edit trigger for that private spreadsheet and enables registration notifications. Keep spreadsheet editing limited to authorized recordkeepers.
+3. Deploy a new Apps Script version only after approval. The site remains Coming soon until separately approved. Setup sends no historical notifications and does not retroactively email old registrations.
+4. Test with an organization-controlled email address: registration confirmation must say registration only, not payment received. A successful ledger save unlocks payment instructions even if email fails. Same-session registration retries do not resend mail. The preview files send nothing.
+
+### Treasurer: send a verified contribution receipt
+
+Match the real payment to the reference and enter Bank transaction ID (M), numeric Actual received USD (N), a Sheets date/time or ISO date in Received at UTC (O), and Reconciled by (P). Keep terms acceptance/hash intact, then set Payment status (H) to exactly `Received — verified`. Check **Send receipt** (X). Only this explicit action sends a receipt; changing payment status alone never sends one. The checkbox resets automatically. The receipt uses the actual received amount, never an expected amount, and includes a stable receipt number, reference, UTC received date, payment method, contact address, and non-deductibility/conditional-return disclosures. No attachment is required: the email itself is the receipt.
+
+New tracking columns: S Registration email status; T Registration email sent at UTC; U Receipt number; V Receipt email status; W Receipt sent at UTC; X Send receipt. One receipt covers one registration/payment; reconcile duplicates or split payments manually before sending. Do not reuse a receipted row for another payment. Protect notification tracking columns against accidental edits.
+
+`Sent` records MailApp accepting the send, not inbox delivery. `Sending` or `Review required` blocks resends because a timeout may have occurred after Google accepted the email. Check the organization's mail records and contributor before clearing these states manually; never bulk-clear sent statuses. `Deferred — quota exhausted` means no send was attempted; the Treasurer can retry a receipt after quota is available by checking X again. Registration email retries are not automatic; follow up manually if needed. Email errors never mark a payment received. Google mail quotas and trigger failures require monitoring. No payment-provider polling, automatic bank verification, or marketing emails are added.
+
+Technical references: https://developers.google.com/apps-script/reference/mail/mail-app and https://developers.google.com/apps-script/guides/triggers/installable
