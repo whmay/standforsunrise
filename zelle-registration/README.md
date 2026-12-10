@@ -13,8 +13,8 @@ This branch contains a Google Apps Script app that saves registrations in a priv
 
 ## Pilot check before changing the live Zelle entry
 
-- Use made-up name/email, $0.01 expected amount; check terms and submit. Confirm exactly one `Pending — not verified received` row appears and the displayed reference matches it. No payment is necessary to test registration.
-- Unchecked acceptance or invalid/zero amounts must not submit. An expired page requires refresh.
+- Use made-up name/email/phone; check terms and submit. Confirm exactly one `Pending — not verified received` row appears and the displayed reference matches it. No payment is necessary to test registration.
+- Unchecked acceptance or invalid contact details must not submit. An expired page requires refresh.
 - Retry the same submission: no duplicate ledger row. A fresh page creates a fresh reference for a separate intended contribution.
 - Try a name starting with `=`: the ledger must treat it as text, never a formula.
 - Verify an ordinary external visitor can access the app without sheet access. Test a failed sheet write: no QR should be revealed as saved.
@@ -41,8 +41,12 @@ The organization-owned app was deployed with access restricted to the owner. Liv
 
 ## Unified registration
 
-The same deployed app now supports `?method=zelle` (default) and `?method=zeffy`. The channel is signed into the session token and recorded in the private ledger. Zeffy registration saves acceptance and expected details before revealing the exact supplied Zeffy checkout link. There is no automatic Zeffy transaction synchronization: match the checkout name/email/amount and reference where available against Zeffy payment exports. A pending registration or checkout-link click never confirms payment. The existing Bank sender name ledger column stores the checkout name for Zeffy; Method distinguishes the interpretation. Private test access remains in place.
+The same deployed app now supports `?method=zelle` (default) and `?method=zeffy`. The channel is signed into the session token and recorded in the private ledger. Zeffy registration saves acceptance and contact details before revealing the exact supplied Zeffy checkout link. There is no automatic Zeffy transaction synchronization: match the checkout name/email/amount and reference where available against Zeffy payment exports. A pending registration or checkout-link click never confirms payment. The existing Bank sender name ledger column stores the checkout name for Zeffy; Method distinguishes the interpretation. Private test access remains in place.
 
 ## Phone collection update
 
-Both channels now require a phone number instead of a sender/checkout name. To preserve historical records, the existing `Bank sender name` column is retained; new registrations leave it blank. Append `Phone number` in cell R1 of an existing ledger before activating the new deployment. All new rows have 18 columns and store the phone as text in column R. Earlier rows remain untouched. Use registration name/email/amount/reference for payment matching. The form explains that contact data is collected for contribution records and any future refund or return permitted by the terms; collection does not guarantee a refund.
+Both channels now require a phone number instead of a sender/checkout name. To preserve historical records, the existing `Bank sender name` column is retained; new registrations leave it blank. Append `Phone number` in cell R1 of an existing ledger before activating the new deployment. All new rows have 18 columns and store the phone as text in column R. Earlier rows remain untouched. Use registration name/email/reference for payment matching; record the actual amount from payment records. The form explains that contact data is collected for contribution records and any future refund or return permitted by the terms; collection does not guarantee a refund.
+
+## Draft update — December 10, 2026
+
+Registration no longer asks for an expected amount for either Zelle or Zeffy. The server does not require or store an amount supplied by the registration form. Keep the existing 18-column ledger schema and historical values unchanged; new registrations leave Expected amount USD (column E) blank. Record the actual contribution amount only after matching payment records, using Actual received USD (column N). Name, email, phone, terms acceptance, reference, and pending-payment status are preserved. This source change requires a later Apps Script deployment; it does not update the deployed app or production website.
