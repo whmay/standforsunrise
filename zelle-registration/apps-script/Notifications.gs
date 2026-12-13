@@ -1,0 +1,102 @@
+// Private helpers cannot be invoked through google.script.run.
+const EMAIL_HEADERS = ['Registration email status', 'Registration email sent at UTC', 'Receipt number', 'Receipt email status', 'Receipt sent at UTC', 'Send receipt'];
+const CONTACT_EMAIL = 'contact@standforsunrise.org';
+
+function notificationSheet_() {
+  const sheet = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID')).getSheetByName('Registrations');
+  if (!sheet || sheet.getRange(1, 1, 1, HEADERS.length).getValues()[0].join('|') !== HEADERS.join('|')) throw new Error('Ledger configuration error.');
+  return sheet;
+}
+
+// Run once from the organization account before deploying this revision.
+// Appends columns S:X without modifying historical contribution records.
+function setupNotifications_() {
+  if (Session.getEffectiveUser().getEmail().toLowerCase() !== CONTACT_EMAIL) throw new Error('Use the organization account.');
+  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    const sheet = notificationSheet_();
+    const extra = sheet.getRange(1, 19, 1, EMAIL_HEADERS.length);
+    const current = extra.getValues()[0];
+    if (current.some(String) && current.join('|') !== EMAIL_HEADERS.join('|')) throw new Error('Columns S:X are already in use.');
+    extra.setValues([EMAIL_HEADERS]);
+    sheet.getRange(2, 24, sheet.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+    const props = PropertiesService.getScriptProperties();
+    let trigger = ScriptApp.getProjectTriggers().find(t => t.getUniqueId() === props.getProperty('RECEIPT_TRIGGER_ID'));
+    if (!trigger) trigger = ScriptApp.newTrigger('handleReceiptEdit_').forSpreadsheet(sheet.getParent()).onEdit().create();
+    props.setProperty('RECEIPT_TRIGGER_ID', trigger.getUniqueId());
+    props.setProperty('NOTIFICATIONS_ENABLED', 'true');
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+}
+
+function emailAddress_(value) {
+  const address = String(value || '').replace(/^'/, '').trim();
+  // Reject multiple recipients and control characters, including imported ledger rows.
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address)) throw new Error('Check the contributor email address.');
+  return address;
+}
+
+// The caller holds the script lock. Persist Sending before calling MailApp.
+// A timeout or ambiguous send failure requires manual review, never an automatic resend.
+function sendTrackedEmail_(sheet, rowNumber, statusColumn, sentColumn, message) {
+  const status = sheet.getRange(rowNumber, statusColumn);
+  const old = String(status.getValue() || '');
+  if (['Sent', 'Sending', 'Review required'].includes(old)) return old === 'Sent';
+  if (MailApp.getRemainingDailyQuota() < 1) { status.setValue('Deferred — quota exhausted'); return false; }
+  status.setValue('Sending'); SpreadsheetApp.flush();
+  try {
+    MailApp.sendEmail({ to: message.to, subject: message.subject, body: message.body, name: 'Stand for Sunrise', replyTo: CONTACT_EMAIL });
+    sheet.getRange(rowNumber, sentColumn).setValue(new Date().toISOString());
+    status.setValue('Sent'); SpreadsheetApp.flush();
+    return true;
+  } catch (error) {
+    status.setValue('Review required'); SpreadsheetApp.flush();
+    return false;
+  }
+}
+
+function sendRegistrationEmail_(sheet, rowNumber, reference, email, method) {
+  if (PropertiesService.getScriptProperties().getProperty('NOTIFICATIONS_ENABLED') !== 'true') return false;
+  if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) return false;
+  return sendTrackedEmail_(sheet, rowNumber, 19, 20, {
+    to: emailAddress_(email),
+    subject: 'Your Stand for Sunrise contribution registration',
+    body: 'Thank you for supporting Stand for Sunrise. We have received your registration.\n\nReference: ' + reference + '\nSelected payment method: ' + method + '\n\nThis confirms registration only, not receipt of payment. Please complete your contribution using the payment instructions shown after registration. If you have already completed payment, no further action is needed.\n\nOnce our team verifies receipt of your payment, we will email you a contribution receipt. Please keep this reference for your records.\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL
+  });
+}
+
+// Installable spreadsheet edit trigger; no public receipt-sending endpoint.
+// The Treasurer checks column X only after reconciling the payment.
+function handleReceiptEdit_(event) {
+  const props = PropertiesService.getScriptProperties();
+  if (!event || props.getProperty('NOTIFICATIONS_ENABLED') !== 'true' || !event.triggerUid || String(event.triggerUid) !== props.getProperty('RECEIPT_TRIGGER_ID')) return;
+  if (!event.source || event.source.getId() !== props.getProperty('SHEET_ID')) return;
+  const range = event.range;
+  if (!range || range.getNumRows() !== 1 || range.getNumColumns() !== 1 || range.getColumn() !== 24 || range.getRow() < 2 || event.value !== 'TRUE' || range.getSheet().getName() !== 'Registrations') return;
+  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    const sheet = notificationSheet_();
+    const rowNumber = range.getRow();
+    sheet.getRange(rowNumber, 24).setValue(false);
+    if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) throw new Error('Notification columns are not configured.');
+    const row = sheet.getRange(rowNumber, 1, 1, 24).getValues()[0];
+    if (['Sent', 'Sending', 'Review required'].includes(String(row[21]))) return;
+    const reference = String(row[0]);
+    const amount = row[13];
+    const received = row[14] instanceof Date ? row[14] : new Date(row[14]);
+    if (!/^SFS-[A-F0-9]{32}$/.test(reference) || row[7] !== 'Received — verified' || row[8] !== true || !row[10] || !row[12] || !row[15] || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001 || !row[14] || !Number.isFinite(received.getTime())) {
+      sheet.getRange(rowNumber, 22).setValue('Blocked — complete verified payment details'); return;
+    }
+    let email;
+    try { email = emailAddress_(row[3]); }
+    catch (error) { sheet.getRange(rowNumber, 22).setValue('Blocked — check contributor email'); return; }
+    // One deterministic receipt per registration, stable across retries and sorting.
+    const receiptNumber = 'SFS-R-' + reference.slice(4);
+    sheet.getRange(rowNumber, 21).setValue(receiptNumber);
+    sendTrackedEmail_(sheet, rowNumber, 22, 23, {
+      to: email,
+      subject: 'Contribution received — thank you!',
+      body: 'Thank you! We have verified receipt of your $' + amount.toFixed(2) + ' USD contribution to Stand for Sunrise.\n\nReceipt number: ' + receiptNumber + '\nDate received (UTC): ' + received.toISOString().slice(0, 10) + '\nPayment method: ' + String(row[6]) + '\nReference: ' + reference + '\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL
+    });
+  } finally { lock.releaseLock(); }
+}
