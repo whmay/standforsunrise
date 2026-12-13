@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {webcrypto, createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {handle, bridge} from '../worker.mjs';
+import worker, {handle, bridge} from '../worker.mjs';
 
 const origin = 'https://standforsunrise.org';
 const env = {BRIDGE_SECRET:'synthetic-test-secret-32-characters-long',TURNSTILE_SECRET:'test-only',TURNSTILE_SITE_KEY:'test-key',APPS_SCRIPT_URL:'https://script.google.com/macros/s/test/exec',LIMITER:{limit:async()=>({success:true})}};
@@ -32,6 +32,7 @@ assert.equal((await handle(req('/api/register',fields),{...env,BRIDGE_SECRET:''}
 await assert.rejects(()=>bridge({...env,APPS_SCRIPT_URL:'https://evil.invalid'},'session',{},fetcher));
 const responseText = await (await handle(req('/api/register',fields),env,async()=>{throw new Error('sensitive private upstream error');})).text();
 assert(!responseText.includes('sensitive private'));
+assert.equal((await worker.fetch(new Request('https://example.workers.dev/api/config',{headers:{Origin:origin}}),env,{waitUntil(){}})).status,200);
 const source = readFileSync(new URL('../../zelle-registration/apps-script/Bridge.gs',import.meta.url),'utf8');
 let registrations=0;
 const context = vm.createContext({Date,JSON,Number,Error,PropertiesService:{getScriptProperties:()=>({getProperty:()=>env.BRIDGE_SECRET})},Utilities:{computeHmacSha256Signature:(value,secret)=>[...createHmac('sha256',secret).update(value).digest()]},ContentService:{MimeType:{JSON:'json'},createTextOutput:body=>({setMimeType:()=>JSON.parse(body)})},registerContribution:data=>{registrations++;return{saved:true,method:data.method};}});

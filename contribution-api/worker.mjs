@@ -71,4 +71,4 @@ export async function handle(request, env, fetcher = fetch) {
     return reply({error:'We could not confirm your registration. Retry on this page with the same details, or contact contact@standforsunrise.org.'},503,origin);
   }
 }
-export default {fetch:handle};
+export default {fetch(request, env) { return handle(request, env); }};
