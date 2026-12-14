@@ -24,8 +24,28 @@ assert.equal(bridgeCalls.length,0);
 const result = await handle(req('/api/register',{...fields,paymentStatus:'Received — verified',actualAmount:999}),env,fetcher);
 assert.equal(result.status,200); assert.equal((await result.json()).saved,true);
 assert.equal(bridgeCalls[0].data.paymentStatus,undefined); assert.equal(bridgeCalls[0].data.actualAmount,undefined); assert.equal(bridgeCalls[0].data.turnstileToken,undefined);
-assert.equal((await handle(req('/api/register',fields),env,async()=>Response.json({success:true,hostname:'evil.invalid',action:'contribution',cdata:nonce.replaceAll('-','')}))).status,400);
+// Phone formats the ledger rejects must fail early with a fixable 400, not a generic 503.
+bridgeCalls = [];
+const badPhone = await handle(req('/api/register',{...fields,phone:'call me'}),env,fetcher);
+assert.equal(badPhone.status,400); assert.equal((await badPhone.json()).code,'INVALID_PHONE'); assert.equal(bridgeCalls.length,0);
+assert.equal((await (await handle(req('/api/register',{...fields,email:'not-an-email'}),env,fetcher)).json()).code,'INVALID_EMAIL');
+assert.equal((await handle(req('/api/register',{...fields,phone:'425.555.0100'}),env,fetcher)).status,200);
+assert.equal(bridgeCalls.at(-1).data.phone,'425-555-0100');
+assert.equal((await handle(req('/api/register',fields),env,async()=>Response.json({success:true,hostname:'evil.invalid',action:'contribution',cdata:nonce.replaceAll('-','')}))).status,403);
 assert.equal((await handle(req('/api/register',fields),env,async()=>new Response('error',{status:500}))).status,503);
+// Every failure returns a specific, Worker-controlled reason code and message.
+const codeOf = async (body, f=fetcher) => { const r = await handle(req('/api/register',body),env,f); const j = await r.json(); assert(j.error && j.error.length > 20); return j.code; };
+assert.equal(await codeOf({...fields,name:' '}),'REQUIRED_FIELDS');
+assert.equal(await codeOf({...fields,accepted:false}),'TERMS_NOT_ACCEPTED');
+assert.equal(await codeOf({...fields,expires:Date.now()-1000}),'SESSION_EXPIRED');
+assert.equal(await codeOf({...fields,turnstileToken:''}),'VERIFICATION_FAILED');
+assert.equal(await codeOf(fields,async()=>Response.json({success:false,'error-codes':['timeout-or-duplicate']})),'VERIFICATION_EXPIRED');
+assert.equal(await codeOf(fields,async()=>{throw new Error('network');}),'VERIFICATION_UNAVAILABLE');
+const bridgeRejects = code => async (url) => url.includes('siteverify') ? fetcher(url) : Response.json({ok:false,code,error:'Unable to complete request.'});
+assert.equal(await codeOf(fields,bridgeRejects('TERMS_CHANGED')),'TERMS_CHANGED');
+assert.equal(await codeOf(fields,bridgeRejects('INVALID_PHONE')),'INVALID_PHONE');
+assert.equal(await codeOf(fields,bridgeRejects('SOMETHING_ELSE')),'SAVE_FAILED');
+assert.equal(await codeOf(fields,bridgeRejects(undefined)),'SAVE_FAILED');
 assert.equal((await handle(req('/api/session',{method:'zelle'}),{...env,LIMITER:{limit:async()=>({success:false})}},fetcher)).status,429);
 assert.equal((await handle(req('/api/register',{...fields,name:'x'.repeat(10000)}),env,fetcher)).status,503);
 assert.equal((await handle(req('/api/register',fields),{...env,BRIDGE_SECRET:''},fetcher)).status,503);
@@ -44,6 +64,6 @@ assert.equal(post({...envelope({op:'register',data:fields}),signature:'0'.repeat
 assert.equal(post(envelope({op:'register',data:fields},Date.now()-180000)).ok,false);
 assert.equal(post(envelope({op:'delete',data:fields})).ok,false);assert.equal(registrations,1);
 const html = readFileSync(new URL('../../register.html',import.meta.url),'utf8');
-assert(!html.includes('google.script.run'));assert(!html.includes('id="amount"'));assert(html.includes('credentials:\'omit\''));assert(html.includes('data-src="https://standforsunrise.org/assets/zelle-qr.png'));
+assert(!html.includes('google.script.run'));assert(!html.includes('id="amount"'));assert(html.includes('credentials:\'omit\''));assert(html.includes('data-src="https://standforsunrise.org/assets/zelle-qr.png'));assert(!html.includes('id="fallback"'));assert(html.includes('id="error-help"')&&html.includes('mailto:contact@standforsunrise.org'));
 const inline=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];new vm.Script(inline);
-console.log('PASS: origin restrictions, signed bridge, fail-closed configuration, bot verification, rate limits, oversized bodies, field allowlist, error redaction, bridge authentication/expiry, frontend syntax and hidden QR. No live records or emails created.');
+console.log('PASS: origin restrictions, signed bridge, fail-closed configuration, bot verification, rate limits, oversized bodies, field allowlist, error redaction, bridge authentication/expiry, frontend syntax and hidden QR, phone/email pre-validation, specific failure reasons, contact help. No live records or emails created.');
