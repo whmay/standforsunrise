@@ -38,7 +38,7 @@ submit.textContent = isZeffy ? 'Register and continue to Zeffy' : 'Register and 
 document.getElementById('zelle-next').hidden = isZeffy;
 document.getElementById('zeffy-next').hidden = !isZeffy;
 document.getElementById('preview-note').hidden = !preview;
-function failed() { submit.disabled = false; status.className = 'error'; status.textContent = 'We could not confirm your registration. Please retry here, or email contact@standforsunrise.org. Payment options will appear only after your registration is saved.'; }
+function failed(message) { submit.disabled = false; status.className = 'error'; status.textContent = message || 'We could not confirm your registration. Please retry here, or email contact@standforsunrise.org. Payment options will appear only after your registration is saved.'; }
 function saved(response) {
   if (!response || response.saved !== true || response.method !== method || !/^SFS-[A-F0-9]{32}$/.test(response.reference)) { failed(); return; }
   reference = response.reference;
@@ -61,8 +61,13 @@ form.addEventListener('submit', async event => {
   payload.turnstileToken = turnstileToken;
   try {
     const response = await fetch(API_BASE + '/api/register', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),credentials:'omit',signal:AbortSignal.timeout(40000)});
-    if (!response.ok) throw new Error('Registration could not be confirmed.');
-    saved(await response.json());
+    const responseData = await response.json();
+    if (!response.ok) {
+      const messages = {400:'Please check your details and complete verification again.',403:'This registration page is not authorized. Please open it at standforsunrise.org.',429:'Please wait a minute before trying again.',503:'The registration service could not save your details. Please retry on this page or contact contact@standforsunrise.org.'};
+      failed(messages[response.status] || 'Registration could not be confirmed. Please contact our team.');
+      return;
+    }
+    saved(responseData);
   } catch (_) { failed(); }
   finally { turnstileToken = ''; if (widgetId !== undefined) window.turnstile.reset(widgetId); }
 
