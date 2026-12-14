@@ -44,7 +44,9 @@ submit.textContent = isZeffy ? 'Register and continue to Zeffy' : 'Register and 
 document.getElementById('zelle-next').hidden = isZeffy;
 document.getElementById('zeffy-next').hidden = !isZeffy;
 document.getElementById('preview-note').hidden = !preview;
+let lastErrorCode = '';
 function failed(message, code) {
+  lastErrorCode = code || '';
   submit.disabled = !!NEEDS_RELOAD.has(code);
   status.className = 'error';
   status.textContent = message || 'We could not save your registration because the connection was interrupted or timed out. Please check your internet connection and try again.';
@@ -54,7 +56,13 @@ function failed(message, code) {
   const field = FIELD_FOR[code] && document.getElementById(FIELD_FOR[code]);
   if (field) { field.setAttribute('aria-invalid','true'); field.focus(); field.addEventListener('input', () => field.removeAttribute('aria-invalid'), {once:true}); }
 }
-function clearError() { status.className = ''; errorHelp.hidden = true; }
+function clearError() { status.className = ''; errorHelp.hidden = true; lastErrorCode = ''; }
+// Editing the form clears a stale error (except ones that need a page reload), and a
+// custom phone message must be cleared on edit: the browser checks it before our submit
+// handler runs, so otherwise a corrected number stays blocked by the old message.
+const phoneField = document.getElementById('phone');
+phoneField.addEventListener('input', () => phoneField.setCustomValidity(''));
+form.addEventListener('input', () => { if (status.className === 'error' && !NEEDS_RELOAD.has(lastErrorCode)) { clearError(); status.textContent = turnstileToken ? '' : 'Complete verification, then register.'; } });
 function normalizePhone(value) { return String(value || '').trim().replace(/[./]/g, '-').replace(/\s+/g, ' '); }
 function validPhone(phone) { const digits = phone.replace(/\D/g, ''); return /^\+?[0-9 ()-]+$/.test(phone) && digits.length >= 7 && digits.length <= 15; }
 function saved(response) {
@@ -120,7 +128,7 @@ async function initialize() {
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.onload = () => {
-      widgetId = window.turnstile.render('#verification', {sitekey:publicConfig.siteKey,action:'contribution',cData:CONFIG.nonce.replaceAll('-',''),callback:token=>{turnstileToken=token;submit.disabled=false;status.textContent='';},'expired-callback':()=>{turnstileToken='';submit.disabled=true;},'error-callback':()=>{turnstileToken='';submit.disabled=true;failed('The security check could not load. Please reload this page. If you use an ad or script blocker, allow challenges.cloudflare.com and try again.','SESSION_EXPIRED');}});
+      widgetId = window.turnstile.render('#verification', {sitekey:publicConfig.siteKey,action:'contribution',cData:CONFIG.nonce.replaceAll('-',''),callback:token=>{turnstileToken=token;submit.disabled=NEEDS_RELOAD.has(lastErrorCode);if(status.className!=='error')status.textContent='';},'expired-callback':()=>{turnstileToken='';submit.disabled=true;},'error-callback':()=>{turnstileToken='';submit.disabled=true;failed('The security check could not load. Please reload this page. If you use an ad or script blocker, allow challenges.cloudflare.com and try again.','SESSION_EXPIRED');}});
       status.textContent = 'Complete verification, then register.';
     };
     script.onerror = () => { failed('The security check could not load. Please reload this page. If you use an ad or script blocker, allow challenges.cloudflare.com and try again.','SESSION_EXPIRED'); };
