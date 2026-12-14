@@ -56,11 +56,14 @@ export async function handle(request, env, fetcher = fetch) {
     const data = await readBody(request);
     if (!data || !METHODS.has(data.method)) return reply({error:'Please choose Zeffy or Zelle.'},400,origin);
     if (path === '/api/session') return reply(await bridge(env,'session',{method:data.method},fetcher),200,origin);
-    if (data.accepted !== true || !/^[0-9a-f-]{36}$/.test(data.nonce || '') || typeof data.turnstileToken !== 'string' || data.turnstileToken.length > 2048) return reply({error:'Please complete the form and verification.'},400,origin);
-    for (const [key,max] of [['name',120],['email',254],['phone',40]]) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > max) return reply({error:'Please check the required fields.'},400,origin);
+    if (data.accepted !== true || !/^[0-9a-f-]{36}$/.test(data.nonce || '') || typeof data.turnstileToken !== 'string' || data.turnstileToken.length > 2048) return reply({code:'FORM_VERIFICATION',error:'Please complete the form and verification.'},400,origin);
+    for (const [key,max] of [['name',120],['email',254],['phone',40]]) if (typeof data[key] !== 'string' || !data[key].trim() || data[key].length > max) return reply({code:'REQUIRED_FIELDS',error:'Please check the required fields.'},400,origin);
     const verify = await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body:JSON.stringify({secret:env.TURNSTILE_SECRET,response:data.turnstileToken,remoteip:request.headers.get('CF-Connecting-IP')}),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)});
     const challenge = await verify.json();
-    if (challenge.success !== true || !['standforsunrise.org','www.standforsunrise.org'].includes(challenge.hostname) || challenge.action !== 'contribution' || challenge.cdata !== data.nonce.replaceAll('-','')) return reply({error:'Please complete verification again.'},400,origin);
+    if (challenge.success !== true || !['standforsunrise.org','www.standforsunrise.org'].includes(challenge.hostname) || challenge.action !== 'contribution' || challenge.cdata !== data.nonce.replaceAll('-','')) {
+      console.warn(JSON.stringify({event:'registration_verification_rejected',success:challenge.success === true,errorCodes:challenge['error-codes'] || [],hostnameMatches:['standforsunrise.org','www.standforsunrise.org'].includes(challenge.hostname),actionMatches:challenge.action === 'contribution',sessionMatches:challenge.cdata === data.nonce.replaceAll('-','')}));
+      return reply({code:'VERIFICATION_FAILED',error:'Please complete verification again.'},400,origin);
+    }
     // Allowlist fields; never send client-controlled receipt/payment status to Apps Script.
     const payload = Object.fromEntries(['name','email','phone','accepted','nonce','expires','signature','termsHash','method'].map(k=>[k,data[k]]));
     const result = await bridge(env,'register',payload,fetcher);
