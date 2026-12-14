@@ -24,5 +24,18 @@ function doPost(e) {
     } else if (message.op === 'register') data = registerContribution(message.data);
     else throw new Error('invalid');
     return bridgeJson_({ok:true,data});
-  } catch (_) { return bridgeJson_({ok:false,error:'Unable to complete request.'}); }
+  } catch (error) {
+    // Only known, donor-fixable validation messages map to a code; everything else stays generic.
+    const codes = {
+      'Please complete all required fields.':'REQUIRED_FIELDS',
+      'Please check the information entered.':'INVALID_INPUT',
+      'Please read and confirm the Contribution Terms.':'TERMS_NOT_ACCEPTED',
+      'Please enter a valid phone number, including country code if outside the U.S.':'INVALID_PHONE',
+      'Please enter a valid email address.':'INVALID_EMAIL',
+      'This registration session has expired. Refresh the page and try again.':'SESSION_EXPIRED',
+      'The terms have changed. Refresh the page and review them again.':'TERMS_CHANGED'
+    };
+    const code = error && codes[error.message];
+    return bridgeJson_(code ? {ok:false,code,error:'Unable to complete request.'} : {ok:false,error:'Unable to complete request.'});
+  }
 }
