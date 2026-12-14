@@ -64,6 +64,17 @@ function validate_(data) {
 // Avoid executing user-controlled spreadsheet formulas.
 function cell_(text) { return /^[=+\-@]/.test(text) ? "'" + text : text; }
 
+// Next free ledger row: directly after the last row with a reference in column A.
+// getLastRow()/appendRow() count checkbox-only rows (column X), which pushed new
+// registrations to the bottom of the sheet (row 1000+) where nobody saw them.
+function nextLedgerRow_(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 2;
+  const references = sheet.getRange(1, 1, lastRow, 1).getValues();
+  for (let i = references.length - 1; i >= 1; i--) if (String(references[i][0]).trim()) return i + 2;
+  return 2;
+}
+
 function registerContribution(data) {
   const fields = validate_(data);
   if (!['zelle', 'zeffy'].includes(data.method) || !/^[0-9a-f-]{36}$/.test(data.nonce || '') || !Number.isFinite(data.expires) || data.expires < Date.now() || data.expires > Date.now() + 2 * 60 * 60 * 1000 || data.signature !== sign_(data.nonce + ':' + data.expires + ':' + data.method)) {
@@ -81,10 +92,13 @@ function registerContribution(data) {
     let registrationEmailSent = false;
     if (!existing) {
       const now = new Date().toISOString();
-      sheet.appendRow([reference, now, cell_(fields.name), cell_(fields.email), '', '', data.method === 'zeffy' ? 'Zeffy' : 'Zelle', 'Pending — not verified received', true, now, data.termsHash, ACCEPTANCE, '', '', '', '', '', cell_(fields.phone), '', '', '', '', '', false]);
+      const row = [reference, now, cell_(fields.name), cell_(fields.email), '', '', data.method === 'zeffy' ? 'Zeffy' : 'Zelle', 'Pending — not verified received', true, now, data.termsHash, ACCEPTANCE, '', '', '', '', '', cell_(fields.phone), '', '', '', '', '', false];
+      const rowNumber = nextLedgerRow_(sheet);
+      if (rowNumber > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+      sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
       SpreadsheetApp.flush();
       // Email failure must not undo a saved registration or reveal internal errors.
-      try { registrationEmailSent = sendRegistrationEmail_(sheet, sheet.getLastRow(), reference, fields.email, data.method === 'zeffy' ? 'Zeffy' : 'Zelle'); }
+      try { registrationEmailSent = sendRegistrationEmail_(sheet, rowNumber, reference, fields.email, data.method === 'zeffy' ? 'Zeffy' : 'Zelle'); }
       catch (emailError) { /* The registration remains saved; inspect notification status privately. */ }
     }
     return { reference, saved: true, method: data.method, registrationEmailSent };
