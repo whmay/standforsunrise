@@ -31,7 +31,7 @@ const result = document.getElementById('result');
 let reference = '';
 let turnstileToken = '';
 let widgetId;
-document.getElementById('terms-link').href = API_BASE ? API_BASE + '/api/terms' : 'https://standforsunrise.org/contributor-agreement.html';
+document.getElementById('terms-link').href = 'https://standforsunrise.org/contributor-agreement.html';
 document.getElementById('page-title').textContent = isZeffy ? 'Contribute through Zeffy' : 'Contribute with Zelle';
 document.getElementById('steps').textContent = isZeffy ? 'Zeffy · 1. Register · 2. Save your reference · 3. Continue to Zeffy' : 'Zelle · 1. Register · 2. Save your reference · 3. Send through your bank';
 submit.textContent = isZeffy ? 'Register and continue to Zeffy' : 'Register and view Zelle details';
@@ -87,6 +87,7 @@ async function initialize() {
     if (fresh.method !== method || !fresh.nonce || !fresh.termsHash) throw new Error('Invalid session');
     CONFIG = remembered && remembered.method === method && remembered.expires > Date.now()+60000 && remembered.termsHash === fresh.termsHash ? remembered : fresh;
     try { sessionStorage.setItem('sfs-session-' + method, JSON.stringify(CONFIG)); } catch (_) {}
+    document.getElementById('terms-link').href = API_BASE + '/api/terms';
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.onload = () => {
