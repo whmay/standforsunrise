@@ -58,10 +58,13 @@ function sendTrackedEmail_(sheet, rowNumber, statusColumn, sentColumn, message) 
 function sendRegistrationEmail_(sheet, rowNumber, reference, email, method) {
   if (PropertiesService.getScriptProperties().getProperty('NOTIFICATIONS_ENABLED') !== 'true') return false;
   if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) return false;
+  const nextStep = method === 'Zeffy'
+    ? 'Please go ahead and complete your donation on Zeffy, using the same name and email address so we can match your payment:\nhttps://www.zeffy.com/en-US/donation-form/donate-to-stand-for-sunrise\nIf Zeffy offers a message field, please include your reference number.'
+    : 'Please go ahead and complete your donation with Zelle in your banking app:\nRecipient: Stand for Sunrise\nZelle tag: standforsunrise\nPlease include your reference number in the Zelle memo if space permits. If it does not fit, email ' + CONTACT_EMAIL + ' with the reference, amount, and transfer date.';
   return sendTrackedEmail_(sheet, rowNumber, 19, 20, {
     to: emailAddress_(email),
-    subject: 'Your Stand for Sunrise contribution registration',
-    body: 'Thank you for supporting Stand for Sunrise. We have received your registration.\n\nReference: ' + reference + '\nSelected payment method: ' + method + '\n\nThis confirms registration only, not receipt of payment. Please complete your contribution using the payment instructions shown after registration. If you have already completed payment, no further action is needed.\n\nOnce our team verifies receipt of your payment, we will email you a contribution receipt. Please keep this reference for your records.\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL
+    subject: 'We received your Stand for Sunrise registration — reference ' + reference,
+    body: 'Thank you for supporting Stand for Sunrise!\n\nWe have received your registration.\n\nReference number: ' + reference + '\nSelected payment method: ' + method + '\n\n' + nextStep + '\n\nIf you have already completed your donation, no further action is needed. Thank you!\n\nThis email confirms your registration only, not receipt of payment. After our team verifies your payment, we will email you a contribution receipt. Please keep your reference number for your records.\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL + '\n\nStand for Sunrise'
   });
 }
 
