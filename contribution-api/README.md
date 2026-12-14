@@ -1,6 +1,6 @@
 # Website contribution registration migration
 
-Status: draft; production links still point at the current Apps Script form. Do not switch links until an end-to-end test succeeds.
+Status: website registration is connected to the existing Google ledger through the Cloudflare backend. Both visitor pages initialize successfully without Google browser navigation. Contribution entry points now use register.html. Automated tests and live terms/session loading were verified; a real form submission and registration-email delivery remain to be checked by the organization. No payment or synthetic donor record was created during cutover.
 
 Files to publish at the website root: `register.html`, `registration-config.js`.
 Backend: `contribution-api/worker.mjs` and `contribution-api/wrangler.jsonc`.
