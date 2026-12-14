@@ -56,8 +56,16 @@ function sendTrackedEmail_(sheet, rowNumber, statusColumn, sentColumn, message) 
 }
 
 function sendRegistrationEmail_(sheet, rowNumber, reference, email, method) {
-  if (PropertiesService.getScriptProperties().getProperty('NOTIFICATIONS_ENABLED') !== 'true') return false;
-  if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) return false;
+  // Always leave a visible reason in column S when no email is sent, so a skipped email is never silent.
+  if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) {
+    console.warn(JSON.stringify({event:'registration_email_skipped',reason:'notification_columns_missing'}));
+    return false;
+  }
+  if (PropertiesService.getScriptProperties().getProperty('NOTIFICATIONS_ENABLED') !== 'true') {
+    sheet.getRange(rowNumber, 19).setValue('Not sent — notifications are off');
+    console.warn(JSON.stringify({event:'registration_email_skipped',reason:'notifications_disabled'}));
+    return false;
+  }
   const nextStep = method === 'Zeffy'
     ? 'Please go ahead and complete your donation on Zeffy, using the same name and email address so we can match your payment:\nhttps://www.zeffy.com/en-US/donation-form/donate-to-stand-for-sunrise\nIf Zeffy offers a message field, please include your reference number.'
     : 'Please go ahead and complete your donation with Zelle in your banking app:\nRecipient: Stand for Sunrise\nZelle tag: standforsunrise\nPlease include your reference number in the Zelle memo if space permits. If it does not fit, email ' + CONTACT_EMAIL + ' with the reference, amount, and transfer date.';
