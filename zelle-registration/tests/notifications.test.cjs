@@ -12,13 +12,13 @@ function range(r,c,n=1,w=1) {
     getValues:()=>Array.from({length:n},(_,i)=>Array.from({length:w},(_,j)=>rows[r-1+i]?.[c-1+j] ?? '')),
     getValue:()=>rows[r-1]?.[c-1] ?? '',
     setValue:v=>{rows[r-1][c-1]=v;},
-    setValues:values=>values.forEach((row,i)=>row.forEach((v,j)=>rows[r-1+i][c-1+j]=v)),
+    setValues:values=>values.forEach((row,i)=>{rows[r-1+i] ||= []; row.forEach((v,j)=>rows[r-1+i][c-1+j]=v);}),
     setDataValidation:()=>{},
     createTextFinder:needle=>({matchEntireCell:()=>({findNext:()=>{const i=rows.findIndex((row,i)=>i>0 && row[0]===needle);return i<0?null:range(i+1,1);}})}),
     getNumRows:()=>n,getNumColumns:()=>w,getColumn:()=>c,getRow:()=>r,getSheet:()=>sheet
   };
 }
-const sheet = {getName:()=> 'Registrations',getParent:()=>book,getRange:range,getLastRow:()=>rows.length,getMaxRows:()=>1000,appendRow:r=>rows.push(r)};
+const sheet = {getName:()=> 'Registrations',getParent:()=>book,getRange:range,getLastRow:()=>rows.length,getMaxRows:()=>Math.max(1000,rows.length),insertRowsAfter:()=>{},appendRow:()=>{throw new Error('appendRow must not be used');}};
 const context = {
   Date, console, PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v})},
   SpreadsheetApp:{openById:()=>book,flush:()=>{if(flushFails)throw Error('flush failed');},newDataValidation:()=>({requireCheckbox:()=>({build:()=>({})})})},

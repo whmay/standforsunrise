@@ -6,9 +6,14 @@ const code = readFileSync(__dirname + '/../apps-script/Code.gs','utf8');
 const terms = readFileSync(__dirname + '/../apps-script/Terms.html','utf8');
 const rows = [];
 let failOpen = false;
+let maxRows = 1000;
 const sheet = {
-  getRange(r,c,n,width) { return {getValues:()=>[rows[0]],createTextFinder:needle=>({matchEntireCell:()=>({findNext:()=>rows.slice(1).find(row=>row[0]===needle)||null})})}; },
-  getLastRow:()=>rows.length, appendRow:row=>rows.push(row)
+  getRange(r,c,n=1,width=1) { return {
+    getValues:()=>r===1&&n===1&&width>1?[rows[0]]:Array.from({length:n},(_,i)=>Array.from({length:width},(_,j)=>rows[r-1+i]?.[c-1+j] ?? '')),
+    setValues:values=>values.forEach((row,i)=>{rows[r-1+i] ||= []; row.forEach((v,j)=>rows[r-1+i][c-1+j]=v);}),
+    createTextFinder:needle=>({matchEntireCell:()=>({findNext:()=>rows.slice(1).find(row=>row&&row[0]===needle)||null})})}; },
+  getLastRow:()=>rows.length, getMaxRows:()=>Math.max(maxRows,rows.length), insertRowsAfter:(_,k)=>{maxRows+=k;},
+  appendRow:()=>{throw new Error('appendRow must not be used: it lands below checkbox-only rows');}
 };
 const props = {SHEET_ID:'private-test-ledger',TOKEN_SECRET:'test-secret'};
 const context = {
@@ -39,4 +44,12 @@ assert.ok(!html.includes('id="amount"'));
 assert.ok(!html.includes("values.get('amount')"));
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1].replace('<?!= config ?>','{}');new vm.Script(js);
 assert.ok(terms.includes('</html>'));
-console.log('PASS: validation, saved pending record, acceptance snapshot, idempotence, formula escaping, failure handling, hidden QR, frontend syntax.');
+{ // Regression: checkbox-only rows (column X = false) must not push new rows to the bottom.
+  const header = rows[0]; rows.length = 0; rows.push(header);
+  for (let i = 0; i < 999; i++) rows.push(Array.from({length:24},(_,j)=>j===23?false:''));
+  const saved = context.registerContribution(payload('zeffy'));
+  assert.equal(rows[1][0], saved.reference); assert.equal(rows[1][6], 'Zeffy'); assert.equal(rows.length, 1000);
+  const second = context.registerContribution(payload('zelle'));
+  assert.equal(rows[2][0], second.reference); assert.equal(rows.length, 1000);
+}
+console.log('PASS: validation, saved pending record, acceptance snapshot, idempotence, formula escaping, failure handling, hidden QR, frontend syntax, rows written after the last reference (not below checkbox rows).');
