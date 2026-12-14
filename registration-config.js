@@ -1,2 +1,2 @@
-// Set after the Worker and Apps Script bridge have passed end-to-end testing.
-window.REGISTRATION_API = '';
+// Draft endpoint; do not switch production buttons until integration tests pass.
+window.REGISTRATION_API = 'https://standforsunrise-registration.whmay-us.workers.dev';

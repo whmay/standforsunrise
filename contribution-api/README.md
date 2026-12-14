@@ -20,7 +20,7 @@ Apps Script addition: `zelle-registration/apps-script/Bridge.gs` (same existing 
 - Existing pending/verified ledger state and manual receipt workflow are unchanged.
 - Registration-only email does not acknowledge received funds.
 - Backend signs calls to Apps Script, validates Turnstile hostname/action/session, rate limits, limits input size, allows only registration fields, and fails closed. Cloudflare handles submitted contact information in transit; the existing Google ledger remains the record store.
-- No personal data in URLs, browser persistent storage, console logging, or Worker application logs. Session storage holds only signed non-identifying session data for safe retries. Worker observability is disabled.
+- No personal data in URLs, browser persistent storage, console logging, or Worker application logs. Session storage holds only signed non-identifying session data for safe retries. Worker invocation monitoring can remain enabled; the application does not log request bodies, contact details, or secret values.
 - A timeout never unlocks payment options. Retry keeps the same registration session/reference.
 - /api/terms serves the exact current Apps Script Terms snapshot without Google browser navigation. No substantive terms changes are included.
 - BRIDGE_SECRET is separate from TOKEN_SECRET and only in server-side secret stores. Public frontend must never contain either secret.
