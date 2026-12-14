@@ -25,8 +25,10 @@ function doPost(e) {
     else throw new Error('invalid');
     return bridgeJson_({ok:true,data});
   } catch (error) {
-    // Only known, donor-fixable validation messages map to a code; everything else stays generic.
-    const codes = {
+    const known = {'unauthorized':'BRIDGE_AUTH','invalid':'INVALID_REQUEST','This registration session has expired. Refresh the page and try again.':'SESSION_INVALID','The terms have changed. Refresh the page and review them again.':'TERMS_CHANGED','We could not confirm your registration. Please retry on this page, or contact contact@standforsunrise.org.':'LEDGER_SAVE_FAILED','Please enter a valid phone number, including country code if outside the U.S.':'PHONE_INVALID','Please enter a valid email address.':'EMAIL_INVALID','Please complete all required fields.':'MISSING_FIELD','Please check the information entered.':'FIELD_INVALID'};
+    console.warn(JSON.stringify({event:'registration_bridge_rejected',code:known[error.message] || 'INTERNAL_ERROR'}));
+    // Only known, donor-fixable validation errors are returned as a code; everything else stays generic.
+    const donorCodes = {
       'Please complete all required fields.':'REQUIRED_FIELDS',
       'Please check the information entered.':'INVALID_INPUT',
       'Please read and confirm the Contribution Terms.':'TERMS_NOT_ACCEPTED',
@@ -35,7 +37,7 @@ function doPost(e) {
       'This registration session has expired. Refresh the page and try again.':'SESSION_EXPIRED',
       'The terms have changed. Refresh the page and review them again.':'TERMS_CHANGED'
     };
-    const code = error && codes[error.message];
+    const code = error && donorCodes[error.message];
     return bridgeJson_(code ? {ok:false,code,error:'Unable to complete request.'} : {ok:false,error:'Unable to complete request.'});
   }
 }
