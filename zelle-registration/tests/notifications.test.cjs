@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const dir = __dirname + '/../apps-script/';
 const rows = [], sent = [];
 let quota = 100, failSend = false, flushFails = false;
+let fetched=[],fetchCode=200;
 const props = {SHEET_ID:'test-private-ledger', TOKEN_SECRET:'test-secret', NOTIFICATIONS_ENABLED:'true', RECEIPT_TRIGGER_ID:'test-trigger'};
 const book = {getId:()=>props.SHEET_ID, getSheetByName:()=>sheet};
 function range(r,c,n=1,w=1) {
@@ -25,6 +26,7 @@ const context = {
   LockService:{getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})},
   Session:{getEffectiveUser:()=>({getEmail:()=> 'contact@standforsunrise.org'})},
   ScriptApp:{getProjectTriggers:()=>[{getUniqueId:()=> 'test-trigger'}]},
+  UrlFetchApp:{fetch:(url,o)=>{fetched.push({url,o});return {getResponseCode:()=>fetchCode,getContentText:()=>JSON.stringify(fetchCode===200?{id:'em_1'}:{message:'The standforsunrise.org domain is not verified.'})};}},
   MailApp:{getRemainingDailyQuota:()=>quota,sendEmail:m=>{if(failSend)throw Error('ambiguous mail failure');sent.push(m);}},
   Utilities:{base64EncodeWebSafe:b=>Buffer.from(b).toString('base64url'),computeHmacSha256Signature:(s,k)=>crypto.createHmac('sha256',k).update(s).digest(),DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(_,s)=>[...crypto.createHash('sha256').update(s).digest()]},
   HtmlService:{createHtmlOutputFromFile:()=>({getContent:()=>'<html>test terms</html>'})}
@@ -45,9 +47,23 @@ edit(2);assert.equal(sent.length,2);assert.match(sent[1].body,/\$125\.50 USD/);a
 edit(2);assert.equal(sent.length,2,'duplicate checkbox events cannot resend receipt');
 const zeffy=context.registerContribution(payload('zeffy'));assert.equal(zeffy.registrationEmailSent,true);assert.match(sent.at(-1).body,/\(Zeffy\)/);assert.match(sent.at(-1).body,/SFS-[A-F0-9]{32}/);assert.match(sent.at(-1).body,/^Hi Test,/);
 verify(3);quota=0;edit(3);assert.equal(rows[2][21],'Deferred — quota exhausted');const count=sent.length;quota=10;edit(3);assert.equal(sent.length,count+1);
-context.registerContribution(payload());verify(4);failSend=true;edit(4);assert.equal(rows[3][21],'Review required');failSend=false;const before=sent.length;edit(4);assert.equal(sent.length,before,'ambiguous failure must not resend');
-const next=payload();failSend=true;const saved=context.registerContribution(next);assert.equal(saved.saved,true);assert.equal(saved.registrationEmailSent,false);assert.equal(rows[4][18],'Review required');failSend=false;context.registerContribution(next);assert.equal(sent.length,before);
+context.registerContribution(payload());verify(4);failSend=true;edit(4);assert.match(rows[3][21],/^Review required/);failSend=false;const before=sent.length;edit(4);assert.equal(sent.length,before,'ambiguous failure must not resend');
+const next=payload();failSend=true;const saved=context.registerContribution(next);assert.equal(saved.saved,true);assert.equal(saved.registrationEmailSent,false);assert.match(rows[4][18],/^Review required/);failSend=false;context.registerContribution(next);assert.equal(sent.length,before);
 verify(5);rows[4][13]='500';edit(5);assert.match(rows[4][21],/^Blocked/);rows[4][13]=500;rows[4][3]='one@example.org,two@example.org';edit(5);assert.equal(rows[4][21],'Blocked — check contributor email');assert.equal(sent.length,before);
 const historical=JSON.stringify(rows.slice(1));context.setupNotifications_();assert.equal(JSON.stringify(rows.slice(1)),historical,'setup preserves historic rows');
 props.NOTIFICATIONS_ENABLED='false';const disabled=context.registerContribution(payload());assert.equal(disabled.saved,true);assert.equal(disabled.registrationEmailSent,false);assert.equal(sent.length,before);assert.equal(rows.find(r=>r[0]===disabled.reference)[18],'Not sent — notifications are off');
-console.log('PASS: registration-only confirmations, verified-only receipts, explicit action, actual amount, tracking, duplicate prevention, quota handling, ambiguous failure, input checks, migration preservation, disabled notifications.');
+{ // Resend delivery when RESEND_API_KEY is configured; MailApp is not used.
+  props.NOTIFICATIONS_ENABLED='true'; props.RESEND_API_KEY='re_test_key'; const mailBefore=sent.length;
+  const r=context.registerContribution(payload('zeffy'));
+  assert.equal(r.registrationEmailSent,true); assert.equal(sent.length,mailBefore,'MailApp must not be used');
+  const call=fetched.at(-1); const body=JSON.parse(call.o.payload);
+  assert.equal(call.url,'https://api.resend.com/emails'); assert.equal(call.o.headers.Authorization,'Bearer re_test_key');
+  assert.equal(call.o.headers['Idempotency-Key'],'registration-'+r.reference);
+  assert.equal(body.from,'Stand for Sunrise <contact@standforsunrise.org>'); assert.equal(body.reply_to,'contact@standforsunrise.org');
+  assert.deepEqual(body.to,['test@example.org']); assert.match(body.text,new RegExp(r.reference));
+  assert.equal(rows.find(x=>x[0]===r.reference)[18],'Sent');
+  fetchCode=403; const bad=context.registerContribution(payload('zelle'));
+  assert.equal(bad.registrationEmailSent,false); assert.match(rows.find(x=>x[0]===bad.reference)[18],/^Review required — Email service error 403: The standforsunrise.org domain is not verified/);
+  fetchCode=200; delete props.RESEND_API_KEY;
+}
+console.log('PASS: registration-only confirmations, verified-only receipts, explicit action, actual amount, tracking, duplicate prevention, quota handling, ambiguous failure, input checks, migration preservation, disabled notifications, Resend delivery with idempotency and visible errors.');

@@ -36,21 +36,44 @@ function emailAddress_(value) {
   return address;
 }
 
-// The caller holds the script lock. Persist Sending before calling MailApp.
+// Delivery goes through Resend (a transactional email service) when RESEND_API_KEY is set in
+// Script Properties; Gmail rejected Apps Script MailApp messages from this new domain as spam.
+// Without the key, MailApp is used as before. The key is never stored in code or the sheet.
+const RESEND_URL = 'https://api.resend.com/emails';
+function resendKey_() { return PropertiesService.getScriptProperties().getProperty('RESEND_API_KEY') || ''; }
+function deliverEmail_(message) {
+  const key = resendKey_();
+  if (!key) { MailApp.sendEmail({ to: message.to, subject: message.subject, body: message.body, name: 'Stand for Sunrise', replyTo: CONTACT_EMAIL }); return; }
+  const response = UrlFetchApp.fetch(RESEND_URL, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    // Same key for the same message: a retried request can never send a duplicate.
+    headers: { Authorization: 'Bearer ' + key, 'Idempotency-Key': message.idempotencyKey },
+    payload: JSON.stringify({ from: 'Stand for Sunrise <' + CONTACT_EMAIL + '>', to: [message.to], reply_to: CONTACT_EMAIL, subject: message.subject, text: message.body })
+  });
+  const code = response.getResponseCode();
+  if (code < 200 || code >= 300) {
+    let detail = '';
+    try { detail = String(JSON.parse(response.getContentText()).message || ''); } catch (_) {}
+    throw new Error('Email service error ' + code + (detail ? ': ' + detail.slice(0, 120) : ''));
+  }
+}
+
+// The caller holds the script lock. Persist Sending before sending.
 // A timeout or ambiguous send failure requires manual review, never an automatic resend.
 function sendTrackedEmail_(sheet, rowNumber, statusColumn, sentColumn, message) {
   const status = sheet.getRange(rowNumber, statusColumn);
   const old = String(status.getValue() || '');
-  if (['Sent', 'Sending', 'Review required'].includes(old)) return old === 'Sent';
-  if (MailApp.getRemainingDailyQuota() < 1) { status.setValue('Deferred — quota exhausted'); return false; }
+  if (['Sent', 'Sending'].includes(old) || old.startsWith('Review required')) return old === 'Sent';
+  if (!resendKey_() && MailApp.getRemainingDailyQuota() < 1) { status.setValue('Deferred — quota exhausted'); return false; }
   status.setValue('Sending'); SpreadsheetApp.flush();
   try {
-    MailApp.sendEmail({ to: message.to, subject: message.subject, body: message.body, name: 'Stand for Sunrise', replyTo: CONTACT_EMAIL });
+    deliverEmail_(message);
     sheet.getRange(rowNumber, sentColumn).setValue(new Date().toISOString());
     status.setValue('Sent'); SpreadsheetApp.flush();
     return true;
   } catch (error) {
-    status.setValue('Review required'); SpreadsheetApp.flush();
+    // Record the reason privately in the ledger so failures are never silent.
+    status.setValue('Review required — ' + String(error && error.message || 'send failed').slice(0, 150)); SpreadsheetApp.flush();
     return false;
   }
 }
@@ -71,6 +94,7 @@ function sendRegistrationEmail_(sheet, rowNumber, reference, email, method, name
   // this new sending domain. Payment instructions are already shown on the website after registering.
   const greeting = name ? 'Hi ' + String(name).replace(/^'/, '').split(/\s+/)[0] + ',' : 'Hello,';
   return sendTrackedEmail_(sheet, rowNumber, 19, 20, {
+    idempotencyKey: 'registration-' + reference,
     to: emailAddress_(email),
     subject: 'Your Stand for Sunrise registration',
     body: greeting + '\n\nThank you for registering with Stand for Sunrise. We have received your registration.\n\nYour reference number is ' + reference + ' (' + method + ').\n\nPlease go ahead and complete your contribution using the instructions shown on our website after you registered. If you have already done so, no further action is needed.\n\nOnce our team has verified your contribution, we will email you a receipt. Please note that contributions are not tax-deductible.\n\nThank you for your support!\n\nStand for Sunrise\n' + CONTACT_EMAIL
@@ -92,7 +116,7 @@ function handleReceiptEdit_(event) {
     sheet.getRange(rowNumber, 24).setValue(false);
     if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) throw new Error('Notification columns are not configured.');
     const row = sheet.getRange(rowNumber, 1, 1, 24).getValues()[0];
-    if (['Sent', 'Sending', 'Review required'].includes(String(row[21]))) return;
+    if (['Sent', 'Sending'].includes(String(row[21])) || String(row[21]).startsWith('Review required')) return;
     const reference = String(row[0]);
     const amount = row[13];
     const received = row[14] instanceof Date ? row[14] : new Date(row[14]);
@@ -106,6 +130,7 @@ function handleReceiptEdit_(event) {
     const receiptNumber = 'SFS-R-' + reference.slice(4);
     sheet.getRange(rowNumber, 21).setValue(receiptNumber);
     sendTrackedEmail_(sheet, rowNumber, 22, 23, {
+      idempotencyKey: 'receipt-' + receiptNumber,
       to: email,
       subject: 'Contribution received — thank you!',
       body: 'Thank you! We have verified receipt of your $' + amount.toFixed(2) + ' USD contribution to Stand for Sunrise.\n\nReceipt number: ' + receiptNumber + '\nDate received (UTC): ' + received.toISOString().slice(0, 10) + '\nPayment method: ' + String(row[6]) + '\nReference: ' + reference + '\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL
