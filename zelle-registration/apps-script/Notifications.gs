@@ -55,7 +55,7 @@ function sendTrackedEmail_(sheet, rowNumber, statusColumn, sentColumn, message) 
   }
 }
 
-function sendRegistrationEmail_(sheet, rowNumber, reference, email, method) {
+function sendRegistrationEmail_(sheet, rowNumber, reference, email, method, name) {
   // Always leave a visible reason in column S when no email is sent, so a skipped email is never silent.
   if (sheet.getRange(1, 19, 1, EMAIL_HEADERS.length).getValues()[0].join('|') !== EMAIL_HEADERS.join('|')) {
     console.warn(JSON.stringify({event:'registration_email_skipped',reason:'notification_columns_missing'}));
@@ -66,13 +66,14 @@ function sendRegistrationEmail_(sheet, rowNumber, reference, email, method) {
     console.warn(JSON.stringify({event:'registration_email_skipped',reason:'notifications_disabled'}));
     return false;
   }
-  const nextStep = method === 'Zeffy'
-    ? 'Please go ahead and complete your donation on Zeffy, using the same name and email address so we can match your payment:\nhttps://www.zeffy.com/en-US/donation-form/donate-to-stand-for-sunrise\nIf Zeffy offers a message field, please include your reference number.'
-    : 'Please go ahead and complete your donation with Zelle in your banking app:\nRecipient: Stand for Sunrise\nZelle tag: standforsunrise\nPlease include your reference number in the Zelle memo if space permits. If it does not fit, email ' + CONTACT_EMAIL + ' with the reference, amount, and transfer date.';
+  // Keep this short, personal and link-free: Gmail rejected a longer automated version with a
+  // payment link and payment-app details as likely spam ("Message rejected", answer 69585) for
+  // this new sending domain. Payment instructions are already shown on the website after registering.
+  const greeting = name ? 'Hi ' + String(name).replace(/^'/, '').split(/\s+/)[0] + ',' : 'Hello,';
   return sendTrackedEmail_(sheet, rowNumber, 19, 20, {
     to: emailAddress_(email),
-    subject: 'We received your Stand for Sunrise registration — reference ' + reference,
-    body: 'Thank you for supporting Stand for Sunrise!\n\nWe have received your registration.\n\nReference number: ' + reference + '\nSelected payment method: ' + method + '\n\n' + nextStep + '\n\nIf you have already completed your donation, no further action is needed. Thank you!\n\nThis email confirms your registration only, not receipt of payment. After our team verifies your payment, we will email you a contribution receipt. Please keep your reference number for your records.\n\nContributions are NOT tax-deductible as charitable contributions. Any return of unused funds is subject to the Contribution Terms and is not guaranteed.\n\nContribution Terms: https://standforsunrise.org/contributor-agreement.html\nQuestions? ' + CONTACT_EMAIL + '\n\nStand for Sunrise'
+    subject: 'Your Stand for Sunrise registration',
+    body: greeting + '\n\nThank you for registering with Stand for Sunrise. We have received your registration.\n\nYour reference number is ' + reference + ' (' + method + ').\n\nPlease go ahead and complete your contribution using the instructions shown on our website after you registered. If you have already done so, no further action is needed.\n\nOnce our team has verified your contribution, we will email you a receipt. Please note that contributions are not tax-deductible.\n\nThank you for your support!\n\nStand for Sunrise\n' + CONTACT_EMAIL
   });
 }
 

@@ -37,13 +37,13 @@ function edit(row,changes={}) {context.handleReceiptEdit_({triggerUid:'test-trig
 function verify(row) {Object.assign(rows[row-1],{7:'Received — verified',12:'test-transaction',13:125.50,14:'2026-12-10T16:00:00Z',15:'Test Treasurer'});}
 const data=payload();const result=context.registerContribution(data);
 assert.equal(result.registrationEmailSent,true);assert.equal(sent.length,1);assert.equal(rows[1][18],'Sent');assert.ok(rows[1][19]);assert.equal(rows[1][4],'');assert.equal(rows[1].length,24);
-assert.match(sent[0].body,/registration only, not receipt of payment/);assert.ok(!sent[0].body.includes('test-private-ledger'));assert.equal(sent[0].replyTo,'contact@standforsunrise.org');
+assert.match(sent[0].body,/We have received your registration/);assert.match(sent[0].body,/go ahead and complete your contribution/);assert.match(sent[0].body,/email you a receipt/);assert.ok(!/https?:\/\//.test(sent[0].body),'no links');assert.ok(!/zelle tag|refund/i.test(sent[0].body));assert.ok(!sent[0].body.includes('test-private-ledger'));assert.equal(sent[0].replyTo,'contact@standforsunrise.org');
 context.registerContribution(data);assert.equal(sent.length,1,'retry must not send a second registration email');
 edit(2);assert.equal(sent.length,1,'pending payment cannot receive a receipt');assert.match(rows[1][21],/^Blocked/);
 verify(2);edit(2,{triggerUid:'forged'});assert.equal(sent.length,1);
 edit(2);assert.equal(sent.length,2);assert.match(sent[1].body,/\$125\.50 USD/);assert.match(sent[1].body,/NOT tax-deductible/);assert.match(sent[1].body,/2026-12-10/);assert.ok(rows[1][20].startsWith('SFS-R-'));assert.ok(rows[1][22]);assert.equal(rows[1][23],false);
 edit(2);assert.equal(sent.length,2,'duplicate checkbox events cannot resend receipt');
-const zeffy=context.registerContribution(payload('zeffy'));assert.equal(zeffy.registrationEmailSent,true);assert.match(sent.at(-1).body,/Selected payment method: Zeffy/);assert.match(sent.at(-1).body,/zeffy\.com/);assert.match(sent.at(-1).subject,/SFS-/);assert.match(sent[0].body,/Zelle tag: standforsunrise/);assert.match(sent[0].body,/we will email you a contribution receipt/);
+const zeffy=context.registerContribution(payload('zeffy'));assert.equal(zeffy.registrationEmailSent,true);assert.match(sent.at(-1).body,/\(Zeffy\)/);assert.match(sent.at(-1).body,/SFS-[A-F0-9]{32}/);assert.match(sent.at(-1).body,/^Hi Test,/);
 verify(3);quota=0;edit(3);assert.equal(rows[2][21],'Deferred — quota exhausted');const count=sent.length;quota=10;edit(3);assert.equal(sent.length,count+1);
 context.registerContribution(payload());verify(4);failSend=true;edit(4);assert.equal(rows[3][21],'Review required');failSend=false;const before=sent.length;edit(4);assert.equal(sent.length,before,'ambiguous failure must not resend');
 const next=payload();failSend=true;const saved=context.registerContribution(next);assert.equal(saved.saved,true);assert.equal(saved.registrationEmailSent,false);assert.equal(rows[4][18],'Review required');failSend=false;context.registerContribution(next);assert.equal(sent.length,before);

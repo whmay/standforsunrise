@@ -98,7 +98,7 @@ function registerContribution(data) {
       sheet.getRange(rowNumber, 1, 1, row.length).setValues([row]);
       SpreadsheetApp.flush();
       // Email failure must not undo a saved registration or reveal internal errors.
-      try { registrationEmailSent = sendRegistrationEmail_(sheet, rowNumber, reference, fields.email, data.method === 'zeffy' ? 'Zeffy' : 'Zelle'); }
+      try { registrationEmailSent = sendRegistrationEmail_(sheet, rowNumber, reference, fields.email, data.method === 'zeffy' ? 'Zeffy' : 'Zelle', fields.name); }
       catch (emailError) {
         // The registration remains saved. Record why the email was not sent in the private ledger (column S).
         const why = String(emailError && emailError.message || 'unknown error').slice(0, 120);
