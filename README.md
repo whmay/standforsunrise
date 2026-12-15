@@ -1,16 +1,16 @@
 # Stand for Sunrise
 
-Community advocacy website for standforsunrise.org.
+Static website for [standforsunrise.org](https://standforsunrise.org/), published with GitHub Pages from the `main` branch root.
 
-## GitHub Pages
-1. Settings → Pages → Deploy from a branch → main → /(root) → Save.
-2. Set the custom domain to standforsunrise.org.
-3. At your domain registrar, add GitHub Pages apex A records per GitHub documentation and optionally a www CNAME to whmay.github.io.
-4. After DNS propagation, enable Enforce HTTPS.
-
-## Before launch
-- The hello@standforsunrise.org contact email is not configured.
-- Confirm community organizers approve the language about fundraising.
-- Do not collect donations until the fund, financial controls, and terms are ready.
+| File | Purpose |
+|---|---|
+| `index.html` | Home page |
+| `contribute.html` | Contribution options |
+| `register.html` | Contributor registration (talks to the registration service set in `registration-config.js`) |
+| `contributor-agreement.html` | Contribution Terms |
+| `style.css`, `sunrise.jpg`, `assets/` | Styles and images |
+| `CNAME` | Custom domain — do not remove, or the site stops serving at standforsunrise.org |
 
 This is an independent community site, not an official PTA or district website.
+
+Questions: [contact@standforsunrise.org](mailto:contact@standforsunrise.org)
